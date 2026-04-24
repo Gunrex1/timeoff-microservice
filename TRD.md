@@ -145,3 +145,89 @@ This is deterministic, minimizes surprise, and makes reconciliation explainable.
 
 Coverage is reported via `npm run test:cov:e2e` (generates `coverage-e2e/`).
 
+---
+
+## Recorded test run output (example)
+
+This section captures a real local run output for reviewers who want a quick “green check” without executing commands themselves.
+
+### Commands
+
+```bash
+npm test
+npm run test:e2e
+npm run test:cov:e2e
+```
+
+### `npm test` (unit)
+
+```
+> timeoff-microservice@0.0.1 test
+> jest
+
+Test Suites: 1 passed, 1 total
+Tests:       1 passed, 1 total
+Snapshots:   0 total
+Time:        1.38 s
+Ran all test suites.
+```
+
+### `npm run test:e2e` (e2e)
+
+```
+> timeoff-microservice@0.0.1 test:e2e
+> jest --config ./test/jest-e2e.json
+
+Test Suites: 1 passed, 1 total
+Tests:       3 passed, 3 total
+Snapshots:   0 total
+Time:        2.808 s
+Ran all test suites.
+```
+
+### `npm run test:cov:e2e` (e2e + coverage)
+
+```
+> timeoff-microservice@0.0.1 test:cov:e2e
+> jest --config ./test/jest-e2e.json --coverage
+
+---------------------------------|---------|----------|---------|---------|--------------------------------
+File                             | % Stmts | % Branch | % Funcs | % Lines | Uncovered Line #s              
+---------------------------------|---------|----------|---------|---------|--------------------------------
+All files                        |   71.42 |    52.34 |   62.22 |   72.14 |                                
+ src                             |   60.86 |       50 |   44.44 |   56.41 |                                
+  app.controller.spec.ts         |       0 |      100 |       0 |       0 | 1-19                           
+  app.controller.ts              |     100 |       75 |     100 |     100 | 6                              
+  app.module.ts                  |   93.75 |       50 |     100 |     100 | 16-20                          
+  app.service.ts                 |     100 |      100 |     100 |     100 |                                
+  main.ts                        |       0 |       0 |       0 |       0 | 1-16                           
+ src/balances                    |   86.36 |     62.5 |      80 |   88.23 |                                
+  balance.entity.ts              |     100 |       75 |     100 |     100 | 28                             
+  balances.controller.ts         |     100 |       75 |     100 |     100 | 6                              
+  balances.module.ts             |     100 |      100 |     100 |     100 |                                
+  balances.service.ts            |   66.66 |       50 |   66.66 |   71.42 | 14-22                          
+ src/hcm                         |   53.33 |     37.5 |      50 |      50 |                                
+  hcm.client.ts                  |      44 |     37.5 |      50 |    42.1 | 14-21,31-32,42-43              
+  hcm.module.ts                  |     100 |      100 |     100 |     100 |                                
+ src/sync                        |     100 |       75 |     100 |     100 |                                
+  sync.controller.ts             |     100 |       75 |     100 |     100 | 7-10                           
+  sync.module.ts                 |     100 |      100 |     100 |     100 |                                
+ src/sync/dto                    |     100 |      100 |     100 |     100 |                                
+  hcm-batch.dto.ts               |     100 |      100 |     100 |     100 |                                
+ src/timeoff-requests            |   68.71 |       50 |   63.63 |   71.06 |                                
+  timeoff-request.entity.ts      |     100 |       80 |     100 |     100 | 50-53                          
+  timeoff-requests.controller.ts |   84.21 |       75 |   57.14 |   82.35 | 11,31,36                       
+  timeoff-requests.module.ts     |     100 |      100 |     100 |     100 |                                
+  timeoff-requests.service.ts    |   58.59 |    42.64 |   64.28 |   62.28 | 32-35,60,87-93,108,130-181,224 
+ src/timeoff-requests/dto        |     100 |      100 |     100 |     100 |                                
+  create-timeoff-request.dto.ts  |     100 |      100 |     100 |     100 |                                
+---------------------------------|---------|----------|---------|---------|--------------------------------
+Test Suites: 1 passed, 1 total
+Tests:       3 passed, 3 total
+Snapshots:   0 total
+Time:        3.171 s
+Ran all test suites.
+```
+
+HTML coverage report artifacts are written to `coverage-e2e/` after this command.
+
