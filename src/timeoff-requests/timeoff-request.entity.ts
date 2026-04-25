@@ -18,6 +18,7 @@ export enum TimeOffRequestStatus {
 
 @Entity({ name: 'time_off_requests' })
 @Index(['employeeId', 'locationId'])
+@Index(['employeeId', 'locationId', 'idempotencyKey'], { unique: true })
 export class TimeOffRequestEntity {
   @PrimaryGeneratedColumn('uuid')
   id!: string;
@@ -36,6 +37,12 @@ export class TimeOffRequestEntity {
 
   @Column({ type: 'real' })
   days!: number;
+
+  /**
+   * Optional idempotency key provided by clients to make create/approve operations safe to retry.
+   */
+  @Column({ type: 'text', nullable: true })
+  idempotencyKey!: string | null;
 
   @Column({ type: 'text' })
   status!: TimeOffRequestStatus;

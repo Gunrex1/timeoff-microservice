@@ -130,6 +130,136 @@ describe('AppController (e2e)', () => {
     expect(bal.body).toMatchObject({ hcmBalanceDays: 2, reservedDays: 2, availableDays: 0 });
   });
 
+  it('concurrency: two creates against limited balance results in only one success', async () => {
+    const employeeId = 'e3';
+    const locationId = 'loc3';
+
+    hcm.setBalance(employeeId, locationId, 1);
+    await request(app.getHttpServer())
+      .post('/sync/hcm/batch')
+      .send({ balances: [{ employeeId, locationId, balanceDays: 1 }] })
+      .expect(201);
+
+    const reqA = request(app.getHttpServer())
+      .post('/requests')
+      .send({ employeeId, locationId, startDate: '2026-04-24', endDate: '2026-04-24', days: 1 });
+    const reqB = request(app.getHttpServer())
+      .post('/requests')
+      .send({ employeeId, locationId, startDate: '2026-04-24', endDate: '2026-04-24', days: 1 });
+
+    const [resA, resB] = await Promise.all([reqA, reqB]);
+    const codes = [resA.status, resB.status].sort();
+    expect(codes).toEqual([201, 422]);
+
+    const bal = await request(app.getHttpServer())
+      .get(`/balances/${employeeId}/${locationId}`)
+      .expect(200);
+    expect(bal.body).toMatchObject({ hcmBalanceDays: 1, reservedDays: 1, availableDays: 0 });
+  });
+
+  it('idempotency: create with same Idempotency-Key returns same request', async () => {
+    const employeeId = 'e4';
+    const locationId = 'loc4';
+    const key = 'k-123';
+
+    hcm.setBalance(employeeId, locationId, 10);
+    await request(app.getHttpServer())
+      .post('/sync/hcm/batch')
+      .send({ balances: [{ employeeId, locationId, balanceDays: 10 }] })
+      .expect(201);
+
+    const first = await request(app.getHttpServer())
+      .post('/requests')
+      .set('Idempotency-Key', key)
+      .send({ employeeId, locationId, startDate: '2026-04-24', endDate: '2026-04-24', days: 2 })
+      .expect(201);
+
+    const second = await request(app.getHttpServer())
+      .post('/requests')
+      .set('Idempotency-Key', key)
+      .send({ employeeId, locationId, startDate: '2026-04-24', endDate: '2026-04-24', days: 999 })
+      .expect(201);
+
+    expect(second.body.id).toBe(first.body.id);
+
+    const bal = await request(app.getHttpServer())
+      .get(`/balances/${employeeId}/${locationId}`)
+      .expect(200);
+    expect(bal.body).toMatchObject({ reservedDays: 2, availableDays: 8 });
+  });
+
+  it('retry: transient HCM validate failure is retried and create succeeds', async () => {
+    const employeeId = 'e5';
+    const locationId = 'loc5';
+
+    hcm.setBalance(employeeId, locationId, 10);
+    await request(app.getHttpServer())
+      .post('/sync/hcm/batch')
+      .send({ balances: [{ employeeId, locationId, balanceDays: 10 }] })
+      .expect(201);
+
+    // Force one transient HCM failure; client should retry.
+    hcm.failNextValidate(1);
+
+    const created = await request(app.getHttpServer())
+      .post('/requests')
+      .send({ employeeId, locationId, startDate: '2026-04-24', endDate: '2026-04-24', days: 1 })
+      .expect(201);
+    expect(created.body.status).toBe('PENDING');
+  });
+
+  it('retry: transient HCM file failure is retried and approve succeeds', async () => {
+    const employeeId = 'e6';
+    const locationId = 'loc6';
+
+    hcm.setBalance(employeeId, locationId, 10);
+    await request(app.getHttpServer())
+      .post('/sync/hcm/batch')
+      .send({ balances: [{ employeeId, locationId, balanceDays: 10 }] })
+      .expect(201);
+
+    const created = await request(app.getHttpServer())
+      .post('/requests')
+      .send({ employeeId, locationId, startDate: '2026-04-24', endDate: '2026-04-24', days: 2 })
+      .expect(201);
+
+    hcm.failNextFile(1);
+
+    const approved = await request(app.getHttpServer())
+      .post(`/requests/${created.body.id}/approve`)
+      .expect(201);
+    expect(approved.body.status).toBe('APPROVED');
+  });
+
+  it('idempotency: approving an already-approved request returns APPROVED again', async () => {
+    const employeeId = 'e7';
+    const locationId = 'loc7';
+
+    hcm.setBalance(employeeId, locationId, 10);
+    await request(app.getHttpServer())
+      .post('/sync/hcm/batch')
+      .send({ balances: [{ employeeId, locationId, balanceDays: 10 }] })
+      .expect(201);
+
+    const created = await request(app.getHttpServer())
+      .post('/requests')
+      .send({ employeeId, locationId, startDate: '2026-04-24', endDate: '2026-04-24', days: 2 })
+      .expect(201);
+
+    const firstApprove = await request(app.getHttpServer())
+      .post(`/requests/${created.body.id}/approve`)
+      .set('Idempotency-Key', 'approve-1')
+      .expect(201);
+    expect(firstApprove.body.status).toBe('APPROVED');
+
+    const secondApprove = await request(app.getHttpServer())
+      .post(`/requests/${created.body.id}/approve`)
+      .set('Idempotency-Key', 'approve-1')
+      .expect(201);
+    expect(secondApprove.body.status).toBe('APPROVED');
+    expect(secondApprove.body.id).toBe(created.body.id);
+  });
+
   afterEach(async () => {
     await app.close();
     await hcm.stop();

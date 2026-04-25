@@ -19,6 +19,24 @@ export class MockHcmServer {
   private server: Server | null = null;
   baseUrl!: string;
 
+  private failNext: Record<string, number> = {
+    validate: 0,
+    file: 0,
+    balance: 0,
+  };
+
+  failNextValidate(count = 1) {
+    this.failNext.validate += count;
+  }
+
+  failNextFile(count = 1) {
+    this.failNext.file += count;
+  }
+
+  failNextBalance(count = 1) {
+    this.failNext.balance += count;
+  }
+
   setBalance(employeeId: string, locationId: string, balanceDays: number) {
     this.balances.set(key(employeeId, locationId), balanceDays);
   }
@@ -31,6 +49,12 @@ export class MockHcmServer {
         const url = new URL(req.url ?? '/', `http://${req.headers.host}`);
 
         if (req.method === 'GET' && url.pathname === '/hcm/realtime/balance') {
+          if (this.failNext.balance > 0) {
+            this.failNext.balance -= 1;
+            res.writeHead(500);
+            res.end('transient');
+            return;
+          }
           const employeeId = url.searchParams.get('employeeId') ?? '';
           const locationId = url.searchParams.get('locationId') ?? '';
           const bal = this.balances.get(key(employeeId, locationId)) ?? 0;
@@ -40,6 +64,12 @@ export class MockHcmServer {
         }
 
         if (req.method === 'POST' && url.pathname === '/hcm/realtime/validate') {
+          if (this.failNext.validate > 0) {
+            this.failNext.validate -= 1;
+            res.writeHead(500);
+            res.end('transient');
+            return;
+          }
           const body = (await readJson(req)) as { employeeId: string; locationId: string; days: number };
           const bal = this.balances.get(key(body.employeeId, body.locationId)) ?? 0;
           if (!body.employeeId || !body.locationId) {
@@ -63,6 +93,12 @@ export class MockHcmServer {
         }
 
         if (req.method === 'POST' && url.pathname === '/hcm/realtime/file') {
+          if (this.failNext.file > 0) {
+            this.failNext.file -= 1;
+            res.writeHead(500);
+            res.end('transient');
+            return;
+          }
           const body = (await readJson(req)) as { employeeId: string; locationId: string; days: number };
           const k = key(body.employeeId, body.locationId);
           const bal = this.balances.get(k) ?? 0;

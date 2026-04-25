@@ -39,12 +39,19 @@ export class TimeOffRequestsService {
     });
   }
 
-  async create(dto: CreateTimeOffRequestDto) {
+  async create(dto: CreateTimeOffRequestDto, idempotencyKey?: string) {
     if (dto.startDate > dto.endDate) throw new BadRequestException('startDate must be <= endDate');
 
     return await this.dataSource.transaction(async (tx) => {
       const balances = tx.getRepository(BalanceEntity);
       const requests = tx.getRepository(TimeOffRequestEntity);
+
+      if (idempotencyKey) {
+        const existing = await requests.findOne({
+          where: { employeeId: dto.employeeId, locationId: dto.locationId, idempotencyKey },
+        });
+        if (existing) return existing;
+      }
 
       const balance =
         (await balances.findOne({ where: { employeeId: dto.employeeId, locationId: dto.locationId } })) ??
@@ -70,6 +77,7 @@ export class TimeOffRequestsService {
         startDate: dto.startDate.slice(0, 10),
         endDate: dto.endDate.slice(0, 10),
         days: dto.days,
+        idempotencyKey: idempotencyKey ?? null,
         status: TimeOffRequestStatus.PENDING,
         hcmReferenceId: null,
         statusReason: null,
@@ -97,13 +105,24 @@ export class TimeOffRequestsService {
     });
   }
 
-  async approve(id: string) {
+  async approve(id: string, idempotencyKey?: string) {
     return await this.dataSource.transaction(async (tx) => {
       const balances = tx.getRepository(BalanceEntity);
       const requests = tx.getRepository(TimeOffRequestEntity);
 
       const req = await requests.findOne({ where: { id } });
       if (!req) throw new NotFoundException('Request not found');
+      if (idempotencyKey) {
+        // store once; subsequent retries can be recognized by clients
+        if (!req.idempotencyKey) {
+          req.idempotencyKey = idempotencyKey;
+          await requests.save(req);
+        }
+      }
+
+      // Idempotency: approving an already-approved request returns the same resource.
+      if (req.status === TimeOffRequestStatus.APPROVED) return req;
+
       if (req.status !== TimeOffRequestStatus.PENDING && req.status !== TimeOffRequestStatus.CONFLICT) {
         throw new BadRequestException(`Cannot approve from status ${req.status}`);
       }

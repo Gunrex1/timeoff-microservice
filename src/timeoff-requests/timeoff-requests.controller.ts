@@ -1,4 +1,4 @@
-import { Body, Controller, Get, Param, Post, Query } from '@nestjs/common';
+import { Body, Controller, Get, Headers, Param, Post, Query } from '@nestjs/common';
 import { CreateTimeOffRequestDto } from './dto/create-timeoff-request.dto';
 import { TimeOffRequestsService } from './timeoff-requests.service';
 
@@ -17,13 +17,13 @@ export class TimeOffRequestsController {
   }
 
   @Post()
-  create(@Body() dto: CreateTimeOffRequestDto) {
-    return this.requests.create(dto);
+  create(@Body() dto: CreateTimeOffRequestDto, @Headers('idempotency-key') idempotencyKey?: string) {
+    return this.requests.create(dto, idempotencyKey);
   }
 
   @Post(':id/approve')
-  approve(@Param('id') id: string) {
-    return this.requests.approve(id);
+  approve(@Param('id') id: string, @Headers('idempotency-key') idempotencyKey?: string) {
+    return this.requests.approve(id, idempotencyKey);
   }
 
   @Post(':id/deny')
